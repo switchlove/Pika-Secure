@@ -123,6 +123,17 @@ repo's built-in `GITHUB_TOKEN`.
 - The auto-kick deadline is persisted in SQLite and swept every ~60s (plus once at startup), so it survives bot
   restarts.
 
+## Terms & Privacy
+
+Use of the hosted PikaSecure bot is covered by the [Terms of Service](TERMS.md) and [Privacy Policy](PRIVACY.md).
+These are the links to enter in the Discord Developer Portal's **Terms of Service URL** and **Privacy Policy URL**
+fields:
+
+- `https://github.com/switchlove/Pika-Secure/blob/main/TERMS.md`
+- `https://github.com/switchlove/Pika-Secure/blob/main/PRIVACY.md`
+
+If you self-host PikaSecure, you are the operator of your copy and should publish your own terms and privacy policy.
+
 ## License
 
 PikaSecure is licensed under the [GNU General Public License v3.0](LICENSE).
