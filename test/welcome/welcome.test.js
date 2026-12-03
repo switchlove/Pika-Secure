@@ -42,7 +42,112 @@ describe('welcome.renderMessage', () => {
   });
 });
 
+function emoji(name, id, animated = false) {
+  return { name, id, toString: () => `<${animated ? 'a' : ''}:${name}:${id}>` };
+}
+
+// Minimal Collection stand-in: discord.js caches expose .find().
+function cache(...emojis) {
+  return { find: (fn) => emojis.find(fn) };
+}
+
+describe('welcome.resolveEmojis', () => {
+  it('resolves a shortcode from the guild cache', () => {
+    const guild = { emojis: { cache: cache(emoji('wave', '1')) } };
+    expect(welcome.resolveEmojis('hi :wave:!', {}, guild)).toEqual({
+      text: 'hi <:wave:1>!',
+      unresolved: [],
+    });
+  });
+
+  it('falls back to application emojis, then other guilds', () => {
+    const client = {
+      application: { emojis: { cache: cache(emoji('Pokeball', '2')) } },
+      emojis: { cache: cache(emoji('pikachu_wave', '3', true)) },
+    };
+    expect(welcome.resolveEmojis(':pikachu_wave: :Pokeball:', client, {}).text).toBe(
+      '<a:pikachu_wave:3> <:Pokeball:2>',
+    );
+  });
+
+  it('prefers the guild emoji over other sources', () => {
+    const client = { emojis: { cache: cache(emoji('wave', 'other')) } };
+    const guild = { emojis: { cache: cache(emoji('wave', 'local')) } };
+    expect(welcome.resolveEmojis(':wave:', client, guild).text).toBe('<:wave:local>');
+  });
+
+  it('falls back to a case-insensitive match', () => {
+    const guild = { emojis: { cache: cache(emoji('Pokeball', '9')) } };
+    expect(welcome.resolveEmojis(':pokeball:', {}, guild).text).toBe('<:Pokeball:9>');
+  });
+
+  it('leaves existing emoji tags untouched', () => {
+    const guild = { emojis: { cache: cache(emoji('wave', '1')) } };
+    expect(welcome.resolveEmojis('<:wave:555> <a:wave:666>', {}, guild).text).toBe(
+      '<:wave:555> <a:wave:666>',
+    );
+  });
+
+  it('leaves unknown shortcodes as text and reports them once', () => {
+    expect(welcome.resolveEmojis(':nope: :nope: :x:', {}, {})).toEqual({
+      text: ':nope: :nope: :x:',
+      unresolved: ['nope'],
+    });
+  });
+
+  it('works with no client or guild', () => {
+    expect(welcome.resolveEmojis(':wave:', undefined, undefined).unresolved).toEqual(['wave']);
+  });
+});
+
+describe('welcome.renderMessage emoji resolution', () => {
+  it("resolves shortcodes using the member's guild and client", () => {
+    const member = {
+      id: '1',
+      guild: { emojis: { cache: cache(emoji('wave', '42')) } },
+      client: {},
+    };
+    expect(welcome.renderMessage('A wild {user} appeared! :wave:', member)).toBe(
+      'A wild <@1> appeared! <:wave:42>',
+    );
+  });
+});
+
 describe('welcome.send', () => {
+  it('fetches application emojis before sending', async () => {
+    const channel = makeChannel();
+    const appEmojis = cache(emoji('Pokeball', '7'));
+    const client = {
+      channels: { fetch: vi.fn().mockResolvedValue(channel) },
+      application: { emojis: { cache: appEmojis, fetch: vi.fn().mockResolvedValue(undefined) } },
+    };
+    const member = { id: 'u', client, guild: {} };
+
+    await welcome.send(
+      client,
+      { welcome_channel_id: 'c', welcome_message: '{user} :Pokeball:' },
+      member,
+    );
+
+    expect(client.application.emojis.fetch).toHaveBeenCalled();
+    expect(channel.send).toHaveBeenCalledWith(
+      expect.objectContaining({ content: '<@u> <:Pokeball:7>' }),
+    );
+  });
+
+  it('still sends when the application emoji fetch fails', async () => {
+    const channel = makeChannel();
+    const client = {
+      channels: { fetch: vi.fn().mockResolvedValue(channel) },
+      application: { emojis: { fetch: vi.fn().mockRejectedValue(new Error('nope')) } },
+    };
+
+    await welcome.send(client, { welcome_channel_id: 'c' }, { id: 'u' });
+
+    expect(logger.warn).toHaveBeenCalledWith('Failed to fetch application emojis:', 'nope');
+    expect(channel.send).toHaveBeenCalled();
+  });
+
   it('no-ops when welcome_channel_id is not configured', async () => {
     const client = makeClient();
     await welcome.send(client, {}, { id: '1' });

@@ -22,7 +22,11 @@ const {
   HONEYPOT_BAIT_EMOJI,
   DEFAULT_HONEYPOT_BAIT_MESSAGE,
 } = require('../verification/quarantine');
-const { DEFAULT_MESSAGE: DEFAULT_WELCOME_MESSAGE } = require('../welcome/welcome');
+const {
+  DEFAULT_MESSAGE: DEFAULT_WELCOME_MESSAGE,
+  resolveEmojis,
+  ensureAppEmojis,
+} = require('../welcome/welcome');
 const { flaggedListEmbed, auditLogListEmbed } = require('../modlog/embeds');
 const logger = require('../utils/logger');
 
@@ -629,7 +633,20 @@ async function execute(interaction) {
       welcome: { channel: channel.id, message: message ?? undefined },
     });
 
-    return interaction.reply({ embeds: [embedFor(updated)], flags: MessageFlags.Ephemeral });
+    let emojiWarning;
+    if (message) {
+      await ensureAppEmojis(interaction.client);
+      const { unresolved } = resolveEmojis(message, interaction.client, interaction.guild);
+      if (unresolved.length) {
+        emojiWarning = `⚠️ Couldn't find emoji ${unresolved.map((n) => `:${n}:`).join(', ')} — the bot can only use emojis from this server, servers it's in, or emojis uploaded to the bot in the Developer Portal. They'll show as plain text until one of those is available.`;
+      }
+    }
+
+    return interaction.reply({
+      content: emojiWarning,
+      embeds: [embedFor(updated)],
+      flags: MessageFlags.Ephemeral,
+    });
   }
 
   if (sub === 'honeypot') {

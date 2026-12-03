@@ -619,6 +619,37 @@ describe('execute — welcome', () => {
   });
 });
 
+describe('execute — welcome emoji warning', () => {
+  it('warns about shortcodes the bot cannot resolve', async () => {
+    const interaction = makeInteraction({
+      sub: 'welcome',
+      channelOptions: { channel: { id: 'chan-w' } },
+      stringOptions: { message: 'Hi {user} :Pokeball:' },
+    });
+
+    await setup.execute(interaction);
+
+    expect(interaction.reply).toHaveBeenCalledWith(
+      expect.objectContaining({ content: expect.stringContaining(':Pokeball:') }),
+    );
+  });
+
+  it('does not warn when every shortcode resolves', async () => {
+    const interaction = makeInteraction({
+      sub: 'welcome',
+      channelOptions: { channel: { id: 'chan-w' } },
+      stringOptions: { message: 'Hi {user} :wave:' },
+    });
+    interaction.guild.emojis = {
+      cache: { find: (fn) => [{ name: 'wave', toString: () => '<:wave:1>' }].find(fn) },
+    };
+
+    await setup.execute(interaction);
+
+    expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({ content: undefined }));
+  });
+});
+
 describe('execute — honeypot', () => {
   it('sets the honeypot channel, syncs permissions, and posts/reacts to the bait message', async () => {
     const baitMessage = { id: 'bait-msg-1', react: vi.fn().mockResolvedValue(undefined) };
